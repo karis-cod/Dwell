@@ -1,0 +1,13 @@
+@tailwind base;@tailwind components;@tailwind utilities;
+@layer base{html{scroll-behavior:smooth}body{@apply bg-white text-ink font-sans antialiased}h1,h2,h3{@apply font-head font-semibold text-purple}h1{@apply mb-4 text-3xl tracking-tight}h2{@apply mb-2 text-lg}
+:focus-visible{@apply outline outline-2 outline-offset-2 outline-navy}}
+@layer components{
+.btn{@apply inline-flex items-center justify-center rounded-xl bg-purple px-5 py-2.5 font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-purple/25 active:translate-y-0 active:scale-95 disabled:pointer-events-none disabled:opacity-50}
+.btn-navy{@apply btn bg-navy}.btn-line{@apply btn border border-purple/30 bg-white text-purple}
+.field{@apply w-full rounded-xl border border-line bg-white px-4 py-2.5 text-ink transition focus:border-purple focus:outline-none focus:ring-4 focus:ring-purple/10}
+.card{@apply rounded-2xl border border-line bg-white p-4 shadow-sm shadow-purple/5 transition duration-300}
+.hero{@apply relative overflow-hidden rounded-3xl bg-gradient-to-br from-purple to-navy p-6 text-white sm:p-10}.hero h1{@apply text-white sm:text-4xl}
+.skeleton{@apply animate-pulse rounded-2xl bg-panel}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.rise{animation:rise .5s cubic-bezier(.2,.7,.2,1) backwards}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

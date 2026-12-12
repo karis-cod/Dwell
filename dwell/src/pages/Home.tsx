@@ -1,22 +1,40 @@
 import {useState} from 'react';
-import type {FormEvent} from 'react';
+import type {FormEvent, ReactNode} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {getListings, naira, total} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import SafeImg from '../components/SafeImg';
 import Reveal from '../components/Reveal';
+import {IconCheck, IconHome, IconKey, IconSearch, IconShield} from '../components/Icons';
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1600&q=70`;
 const HERO = photo('1522708323590-d24dbb6b0267');
 const TRUST = photo('1560448204-e02f11c3d0e2');
-const CTA = photo('1502672260266-1c1ef2d93688');
 const bg = (url: string) => ({backgroundImage: `url(${url})`});
 
 const safety = [
-  ['Search and request', 'See the full price first, chat with the lister and send a request.'],
-  ['Pay into Dwell', 'Your money is held by Dwell, not sent to the agent.'],
-  ['Get the key, then release', 'The lister is paid only after you have seen the place and released the money.'],
+  {Icon: IconSearch, title: 'Search and request', text: 'See the full price first, chat with the lister and send a request.'},
+  {Icon: IconShield, title: 'Pay into Dwell', text: 'Your money is held by Dwell, not sent to the agent.'},
+  {Icon: IconKey, title: 'Get the key, then release', text: 'The lister is paid only after you have seen the place and released the money.'},
 ];
+
+const forStudents = ['Browse verified places near campus', 'See the full price before you pay', 'Release your money only after you get the key'];
+const forListers = ['List your place and reach students', 'Get paid when the student releases the money', 'Free to list your first places'];
+
+// One heading style for every section, so the page feels consistent.
+function Head({eyebrow, title, children}: {eyebrow: string; title: string; children?: ReactNode}) {
+  return (
+    <Reveal>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-navy">{eyebrow}</p>
+          <h2 className="!mb-0 !text-2xl sm:!text-3xl">{title}</h2>
+        </div>
+        {children}
+      </div>
+    </Reveal>
+  );
+}
 
 export default function Home() {
   const nav = useNavigate();
@@ -36,31 +54,29 @@ export default function Home() {
   };
 
   return (
-    <>
+    <div className="grid gap-16 sm:gap-20">
       {/* Hero: the photo stays fixed while the page scrolls over it (bg-fixed) */}
-      <section style={bg(HERO)} className="relative flex min-h-[30rem] items-center overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center sm:min-h-[34rem]">
+      <section style={bg(HERO)} className="relative flex min-h-[28rem] items-center overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center sm:min-h-[32rem]">
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/75 to-primary/30" />
         <div className="relative w-full p-6 sm:p-12">
-          <span className="mb-4 inline-block rounded-full bg-accent px-3 py-1 text-xs font-semibold text-primary">Built for students around OAU</span>
           <h1 className="max-w-xl !text-white leading-tight sm:!text-5xl">Pay only into Dwell. Release when you have seen it.</h1>
-          <p className="mb-8 max-w-md text-white/85">
-            Find a place near OAU, see the full price first, and send your money only after you have the key.
-          </p>
+          <p className="mb-8 max-w-md text-white/85">Find a place near OAU, see the full price first, and send your money only after you have the key.</p>
           <form onSubmit={search} className="grid max-w-3xl gap-3 rounded-2xl bg-white/95 p-3 shadow-xl sm:grid-cols-[1fr_1fr_auto]">
             <input className="field" aria-label="Area or name" placeholder="Area or name" value={area} onChange={e => setArea(e.target.value)} />
             <input className="field" type="number" min="0" aria-label="Max total in naira" placeholder="Max total (₦)" value={max} onChange={e => setMax(e.target.value)} />
             <button type="submit" className="btn-accent">Search</button>
           </form>
+          <p className="mt-5 text-sm text-white/85">
+            Own a place?{' '}
+            <Link to="/auth?role=lister" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">List it on Dwell</Link>
+          </p>
         </div>
       </section>
 
-      <section className="mt-14">
-        <Reveal>
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <h2 className="!mb-0 !text-2xl">Featured places</h2>
-            <Link to="/explore" className="btn-line">See all</Link>
-          </div>
-        </Reveal>
+      <section>
+        <Head eyebrow="Available now" title="Featured places">
+          <Link to="/explore" className="btn-line">See all places</Link>
+        </Head>
         {loading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[1, 2, 3].map(i => <div key={i} className="skeleton h-72" />)}</div>
         ) : error ? (
@@ -93,17 +109,22 @@ export default function Home() {
       </section>
 
       {/* Safety band: another fixed photo, so the background holds still while the cards scroll over it */}
-      <section style={bg(TRUST)} className="relative mt-14 overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center">
-        <div aria-hidden="true" className="absolute inset-0 bg-primary/85" />
-        <div className="relative p-8 sm:p-14">
-          <Reveal><h2 className="text-center !text-2xl !text-white">How Dwell keeps your money safe</h2></Reveal>
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {safety.map(([t, d], i) => (
-              <Reveal key={t} delay={i * 120} className="h-full">
-                <div className="h-full rounded-2xl bg-white/10 p-5 ring-1 ring-inset ring-white/25">
-                  <span className="mb-3 grid h-9 w-9 place-items-center rounded-full bg-accent font-head font-bold text-primary">{i + 1}</span>
-                  <h3 className="!text-white">{t}</h3>
-                  <p className="mt-1 text-sm text-white/85">{d}</p>
+      <section style={bg(TRUST)} className="relative overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center">
+        <div aria-hidden="true" className="absolute inset-0 bg-primary/90" />
+        <div className="relative p-6 sm:p-14">
+          <Reveal>
+            <div className="mb-8 text-center">
+              <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-accent">Safe payments</p>
+              <h2 className="!mb-0 !text-2xl !text-white sm:!text-3xl">How Dwell keeps your money safe</h2>
+            </div>
+          </Reveal>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {safety.map(({Icon, title, text}, i) => (
+              <Reveal key={title} delay={i * 120} className="h-full">
+                <div className="h-full rounded-2xl bg-white/10 p-6 ring-1 ring-inset ring-white/25">
+                  <span className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-accent text-primary"><Icon className="h-5 w-5" /></span>
+                  <h3 className="!text-white">{title}</h3>
+                  <p className="mt-1 text-sm text-white/85">{text}</p>
                 </div>
               </Reveal>
             ))}
@@ -111,14 +132,35 @@ export default function Home() {
         </div>
       </section>
 
-      <section style={bg(CTA)} className="relative mt-14 overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center">
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-primary/95 to-primary/50" />
-        <Reveal className="relative p-8 sm:p-14">
-          <h2 className="max-w-md !text-2xl !text-white sm:!text-3xl">Own or manage a place?</h2>
-          <p className="mb-6 mt-2 max-w-md text-white/85">List it for free and reach students who are ready to pay safely.</p>
-          <Link to="/lister/new" className="btn-accent">List your place</Link>
-        </Reveal>
+      <section>
+        <Head eyebrow="Two ways to use Dwell" title="Made for students and for landlords" />
+        <div className="grid gap-5 md:grid-cols-2">
+          <Reveal className="h-full">
+            <div className="card flex h-full flex-col !p-6 sm:!p-8">
+              <span className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-panel text-primary"><IconSearch className="h-6 w-6" /></span>
+              <h3 className="!text-xl">For students</h3>
+              <ul className="my-5 grid flex-1 gap-3">
+                {forStudents.map(t => (
+                  <li key={t} className="flex items-start gap-3 text-ink"><IconCheck className="mt-0.5 h-5 w-5 shrink-0 text-navy" />{t}</li>
+                ))}
+              </ul>
+              <Link to="/explore" className="btn self-start">Find a place</Link>
+            </div>
+          </Reveal>
+          <Reveal delay={120} className="h-full">
+            <div className="flex h-full flex-col rounded-2xl bg-primary p-6 text-white shadow-sm sm:p-8">
+              <span className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-accent text-primary"><IconHome className="h-6 w-6" /></span>
+              <h3 className="!text-xl !text-white">For landlords and agents</h3>
+              <ul className="my-5 grid flex-1 gap-3">
+                {forListers.map(t => (
+                  <li key={t} className="flex items-start gap-3 text-white/90"><IconCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent" />{t}</li>
+                ))}
+              </ul>
+              <Link to="/auth?role=lister" className="btn-accent self-start">List your place</Link>
+            </div>
+          </Reveal>
+        </div>
       </section>
-    </>
+    </div>
   );
 }

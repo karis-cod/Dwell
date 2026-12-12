@@ -1,0 +1,11 @@
+# Local/CLI config. For the hosted project set the same values in Dashboard > Authentication.
+project_id = "dwell"
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173", "https://YOUR-APP.vercel.app"]
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+[auth.email]
+enable_signup = true
+enable_confirmations = false   # demo only. Turn ON before real users.

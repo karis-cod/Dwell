@@ -5,6 +5,7 @@ import {getListings, naira, total} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import SafeImg from '../components/SafeImg';
 import Reveal from '../components/Reveal';
+import HeroCard from '../components/HeroCard';
 import {IconCheck, IconHome, IconKey, IconSearch, IconShield} from '../components/Icons';
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1600&q=70`;
@@ -55,21 +56,35 @@ export default function Home() {
 
   return (
     <div className="grid gap-16 sm:gap-20">
-      {/* Hero: the photo stays fixed while the page scrolls over it (bg-fixed) */}
-      <section style={bg(HERO)} className="relative flex min-h-[28rem] items-center overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center sm:min-h-[32rem]">
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/75 to-primary/30" />
-        <div className="relative w-full p-6 sm:p-12">
-          <h1 className="max-w-xl !text-white leading-tight sm:!text-5xl">Pay only into Dwell. Release when you have seen it.</h1>
-          <p className="mb-8 max-w-md text-white/85">Find a place near OAU, see the full price first, and send your money only after you have the key.</p>
-          <form onSubmit={search} className="grid max-w-3xl gap-3 rounded-2xl bg-white/95 p-3 shadow-xl sm:grid-cols-[1fr_1fr_auto]">
-            <input className="field" aria-label="Area or name" placeholder="Area or name" value={area} onChange={e => setArea(e.target.value)} />
-            <input className="field" type="number" min="0" aria-label="Max total in naira" placeholder="Max total (₦)" value={max} onChange={e => setMax(e.target.value)} />
-            <button type="submit" className="btn-accent">Search</button>
-          </form>
-          <p className="mt-5 text-sm text-white/85">
-            Own a place?{' '}
-            <Link to="/auth?role=lister" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">List it on Dwell</Link>
-          </p>
+      {/* Hero banner: a low-opacity photo behind the text, and a floating 3D card on the right */}
+      <section className="relative overflow-hidden rounded-3xl bg-primary">
+        <div aria-hidden="true" style={bg(HERO)} className="absolute inset-0 bg-cover bg-fixed bg-center opacity-30" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-primary via-primary/70 to-transparent" />
+        <div aria-hidden="true" className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/25 blur-3xl" />
+        <div className="relative grid items-center gap-10 p-6 sm:p-12 lg:grid-cols-[1.15fr_0.85fr] lg:py-16">
+          <div>
+            <h1 className="max-w-xl !text-white leading-tight sm:!text-5xl">Pay only into Dwell. Release when you have seen it.</h1>
+            <p className="mb-8 max-w-md text-white/85">Find a place near OAU, see the full price first, and send your money only after you have the key.</p>
+            <form onSubmit={search} className="grid max-w-2xl gap-3 rounded-2xl bg-white/95 p-3 shadow-xl sm:grid-cols-[1fr_1fr_auto]">
+              <input className="field" aria-label="Area or name" placeholder="Area or name" value={area} onChange={e => setArea(e.target.value)} />
+              <input className="field" type="number" min="0" aria-label="Max total in naira" placeholder="Max total (₦)" value={max} onChange={e => setMax(e.target.value)} />
+              <button type="submit" className="btn-accent">Search</button>
+            </form>
+            <p className="mt-5 text-sm text-white/85">
+              Own a place?{' '}
+              <Link to="/auth?role=lister" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">List it on Dwell</Link>
+            </p>
+          </div>
+          {featured[0] && (
+            <HeroCard
+              to={`/property/${featured[0].id}`}
+              title={featured[0].title}
+              area={featured[0].area}
+              type={featured[0].type}
+              price={naira(total(featured[0]))}
+              photo={featured[0].photos[0]}
+            />
+          )}
         </div>
       </section>
 

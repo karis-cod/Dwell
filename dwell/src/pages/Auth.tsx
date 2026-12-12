@@ -32,11 +32,9 @@ export default function Auth() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr] lg:items-stretch">
-      <aside
-        style={{backgroundImage: `url(${PHOTO})`}}
-        className="relative hidden overflow-hidden rounded-3xl bg-primary bg-cover bg-center lg:block"
-      >
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-primary/90 to-primary/80" />
+      <aside className="relative hidden overflow-hidden rounded-3xl bg-primary lg:block">
+        <div aria-hidden="true" style={{backgroundImage: `url(${PHOTO})`}} className="absolute inset-0 bg-cover bg-center opacity-30" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-primary/60 to-primary" />
         <div className="relative flex h-full flex-col justify-center p-10 text-white">
           <p className="font-head text-4xl font-semibold leading-tight">Find a place. Pay safely. Move in.</p>
           <ul className="mt-8 grid gap-4">

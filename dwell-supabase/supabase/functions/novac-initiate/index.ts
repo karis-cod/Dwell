@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
   if (b.status !== "accepted") return json({ error: "This booking is not ready for payment" }, 409);
 
   const appUrl = Deno.env.get("APP_URL")!;
-  const reference = "KH" + crypto.randomUUID().replaceAll("-", "").slice(0, 24); // 26 chars (Novac needs 16+)
+  const reference = "DW" + crypto.randomUUID().replaceAll("-", "").slice(0, 24); // 26 chars (Novac needs 16+)
   // Novac adds ?reference=...&status=... to this URL when the renter comes back.
   const redirectUrl = `${appUrl}/booking/${b.id}`;
 
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
 
   if (SIMULATE) return json({ checkout_url: `${redirectUrl}?reference=${reference}&status=simulated`, reference });
 
-  const fullName: string = user.user_metadata?.full_name?.trim() || "KeyHold Renter";
+  const fullName: string = user.user_metadata?.full_name?.trim() || "Dwell Renter";
   const [firstName, ...rest] = fullName.split(/\s+/);
   const res = await fetch(`${NOVAC_BASE}/initiate`, {
     method: "POST",
@@ -45,8 +45,8 @@ Deno.serve(async (req) => {
         phoneNumber: user.user_metadata?.phone ?? "",
       },
       checkoutCustomizationData: {
-        paymentDescription: "KeyHold: held until you get your key",
-        checkoutModalTitle: "KeyHold",
+        paymentDescription: "Dwell: held until you get your key",
+        checkoutModalTitle: "Dwell",
       },
     }),
   });

@@ -15,16 +15,19 @@ import Account from './pages/Account';
 import Lister from './pages/Lister';
 import AddListing from './pages/AddListing';
 import Admin from './pages/Admin';
+import AuthGate from './components/AuthGate';
+import {useSession} from './components/session';
 
-const nav=[['/explore','Explore'],['/map','Map'],['/messages','Messages'],['/bookings','Bookings'],['/lister','List a place'],['/account','Account']];
+const baseNav=[['/explore','Explore'],['/map','Map'],['/messages','Messages'],['/bookings','Bookings'],['/lister','List a place'],['/account','Account']];
 
-export default function App(){const {pathname}=useLocation();const [open,setOpen]=useState(false);const close=useCallback(()=>setOpen(false),[]);useEffect(()=>{window.scrollTo(0,0);close()},[pathname,close]);return <div className="flex min-h-screen flex-col">
+export default function App(){const {pathname}=useLocation();const user=useSession();const nav=user?baseNav:[...baseNav.filter(([t])=>t!=='/account'),['/auth','Sign up / Log in']];const [open,setOpen]=useState(false);const close=useCallback(()=>setOpen(false),[]);useEffect(()=>{window.scrollTo(0,0);close()},[pathname,close]);return <div className="flex min-h-screen flex-col">
 <header className="sticky top-0 z-50 bg-purple/95 text-white backdrop-blur">
 <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 py-3">
 <Link to="/" className="mr-auto flex items-center gap-2 font-head text-xl font-bold"><img src="/favicon.svg" alt="" className="h-9 w-9 rounded-xl ring-1 ring-white/60"/>Dwell</Link>
 <nav className="hidden gap-1 md:flex">{nav.map(([to,label])=><NavLink key={to} to={to} className={({isActive})=>`rounded-full px-3 py-1.5 text-sm font-medium transition ${isActive?'bg-white text-purple':'hover:bg-white/15'}`}>{label}</NavLink>)}</nav>
 <MenuButton open={open} onClick={()=>setOpen(o=>!o)}/></div></header>
 <MenuPanel open={open} onClose={close} items={nav}/>
+<AuthGate/>
 <main key={pathname} className="rise mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"><ErrorBoundary><Routes>
 <Route path="/" element={<Home/>}/><Route path="/auth" element={<Auth/>}/>
 <Route path="/explore" element={<Explore/>}/><Route path="/map" element={<MapPage/>}/>

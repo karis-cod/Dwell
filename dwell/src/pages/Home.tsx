@@ -6,17 +6,27 @@ import {useLoad} from '../lib/hooks';
 import SafeImg from '../components/SafeImg';
 import Reveal from '../components/Reveal';
 import HeroCard from '../components/HeroCard';
-import {IconCheck, IconHome, IconKey, IconSearch, IconShield} from '../components/Icons';
+import HeroSlides from '../components/HeroSlides';
+import {IconChat, IconCheck, IconHome, IconKey, IconMap, IconSearch, IconShield} from '../components/Icons';
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1600&q=70`;
 const HERO = photo('1522708323590-d24dbb6b0267');
 const TRUST = photo('1560448204-e02f11c3d0e2');
+const BAND = photo('1502672260266-1c1ef2d93688');
+const CTA = photo('1493809842364-78817add7ffb');
 const bg = (url: string) => ({backgroundImage: `url(${url})`});
 
 const safety = [
   {Icon: IconSearch, title: 'Search and request', text: 'See the full price first, chat with the lister and send a request.'},
   {Icon: IconShield, title: 'Pay into Dwell', text: 'Your money is held by Dwell, not sent to the agent.'},
   {Icon: IconKey, title: 'Get the key, then release', text: 'The lister is paid only after you have seen the place and released the money.'},
+];
+
+const features = [
+  {Icon: IconSearch, title: 'Search with filters', text: 'Area, budget and room type, with the full price first.', to: '/explore'},
+  {Icon: IconMap, title: 'Map view', text: 'See every place as a pin around campus.', to: '/map'},
+  {Icon: IconChat, title: 'Chat and offers', text: 'Ask questions and agree a price with the lister.', to: '/messages'},
+  {Icon: IconShield, title: 'Safe payment', text: 'Pay into Dwell. Release when you have the key.', to: '/bookings'},
 ];
 
 const forStudents = ['Browse verified places near campus', 'See the full price before you pay', 'Release your money only after you get the key'];
@@ -56,35 +66,23 @@ export default function Home() {
 
   return (
     <div className="grid gap-16 sm:gap-20">
-      {/* Hero banner: a low-opacity photo behind the text, and a floating 3D card on the right */}
+      {/* Hero banner: a slideshow of every feature over a fixed low-opacity photo */}
       <section className="relative overflow-hidden rounded-3xl bg-primary">
         <div aria-hidden="true" style={bg(HERO)} className="absolute inset-0 bg-cover bg-fixed bg-center opacity-30" />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-primary via-primary/70 to-transparent" />
         <div aria-hidden="true" className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/25 blur-3xl" />
-        <div className="relative grid items-center gap-10 p-6 sm:p-12 lg:grid-cols-[1.15fr_0.85fr] lg:py-16">
-          <div>
-            <h1 className="max-w-xl !text-white leading-tight sm:!text-5xl">Pay only into Dwell. Release when you have seen it.</h1>
-            <p className="mb-8 max-w-md text-white/85">Find a place near OAU, see the full price first, and send your money only after you have the key.</p>
-            <form onSubmit={search} className="grid max-w-2xl gap-3 rounded-2xl bg-white/95 p-3 shadow-xl sm:grid-cols-[1fr_1fr_auto]">
+        <div className="relative p-6 sm:p-12 lg:py-14">
+          <HeroSlides
+            extra={featured[0] && (
+              <HeroCard to={`/property/${featured[0].id}`} title={featured[0].title} area={featured[0].area} type={featured[0].type} price={naira(total(featured[0]))} photo={featured[0].photos[0]} />
+            )}
+          >
+            <form onSubmit={search} className="mt-8 grid max-w-2xl gap-3 rounded-2xl bg-white/95 p-3 shadow-xl sm:grid-cols-[1fr_1fr_auto]">
               <input className="field" aria-label="Area or name" placeholder="Area or name" value={area} onChange={e => setArea(e.target.value)} />
               <input className="field" type="number" min="0" aria-label="Max total in naira" placeholder="Max total (₦)" value={max} onChange={e => setMax(e.target.value)} />
               <button type="submit" className="btn-accent">Search</button>
             </form>
-            <p className="mt-5 text-sm text-white/85">
-              Own a place?{' '}
-              <Link to="/auth?role=lister" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">List it on Dwell</Link>
-            </p>
-          </div>
-          {featured[0] && (
-            <HeroCard
-              to={`/property/${featured[0].id}`}
-              title={featured[0].title}
-              area={featured[0].area}
-              type={featured[0].type}
-              price={naira(total(featured[0]))}
-              photo={featured[0].photos[0]}
-            />
-          )}
+          </HeroSlides>
         </div>
       </section>
 
@@ -123,9 +121,37 @@ export default function Home() {
         )}
       </section>
 
+      {/* Photo band: the picture stays still while the page scrolls over it */}
+      <section aria-label="Why Dwell" style={bg(BAND)} className="relative flex min-h-[22rem] items-center overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center">
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-primary/80 via-primary/20 to-primary/10" />
+        <div className="relative grid w-full gap-3 p-6 sm:grid-cols-3 sm:p-10">
+          {[['Full price', 'first, always'], ['Verified', 'listers only'], ['Held', 'until you get the key']].map(([big, small], i) => (
+            <Reveal key={big} delay={i * 120}>
+              <div className="rounded-2xl bg-white/90 p-5 text-center shadow-lg backdrop-blur-sm">
+                <p className="font-head text-3xl font-bold text-primary">{big}</p>
+                <p className="text-sm text-soft">{small}</p>
+              </div>
+            </Reveal>))}
+        </div>
+      </section>
+
+      <section>
+        <Head eyebrow="Everything in one app" title="What you can do on Dwell" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {features.map(({Icon, title, text, to}, i) => (
+            <Reveal key={title} delay={i * 90} className="h-full">
+              <Link to={to} className="card group flex h-full flex-col gap-2 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-purple/15">
+                <span className="mb-2 grid h-11 w-11 place-items-center rounded-xl bg-panel text-primary transition group-hover:bg-accent"><Icon className="h-5 w-5" /></span>
+                <h3 className="!mb-0">{title}</h3>
+                <p className="text-sm text-soft">{text}</p>
+              </Link>
+            </Reveal>))}
+        </div>
+      </section>
+
       {/* Safety band: another fixed photo, so the background holds still while the cards scroll over it */}
       <section style={bg(TRUST)} className="relative overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center">
-        <div aria-hidden="true" className="absolute inset-0 bg-primary/90" />
+        <div aria-hidden="true" className="absolute inset-0 bg-primary/70" />
         <div className="relative p-6 sm:p-14">
           <Reveal>
             <div className="mb-8 text-center">
@@ -175,6 +201,16 @@ export default function Home() {
             </div>
           </Reveal>
         </div>
+      </section>
+      <section style={bg(CTA)} className="relative overflow-hidden rounded-3xl bg-primary bg-cover bg-fixed bg-center">
+        <div aria-hidden="true" className="absolute inset-0 bg-primary/70" />
+        <Reveal>
+          <div className="relative p-8 text-center sm:p-16">
+            <h2 className="!mb-2 !text-2xl !text-white sm:!text-4xl">Ready to find your place?</h2>
+            <p className="mx-auto mb-6 max-w-md text-white/85">Join Dwell as a student or as a lister. It takes a minute.</p>
+            <div className="flex flex-wrap justify-center gap-3"><Link to="/auth" className="btn-accent">Sign up</Link><Link to="/explore" className="btn-line">Browse places</Link></div>
+          </div>
+        </Reveal>
       </section>
     </div>
   );

@@ -1,10 +1,12 @@
 import {useState} from 'react';
 import type {FormEvent} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import {getMyListings, getRequests} from '../lib/api';
+import {getMyListings, getRequests, submitVerification} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import Field from '../components/Field';
 import {IconHome, IconKey, IconSearch} from '../components/Icons';
+import {getUser, signOut} from '../components/session';
+import PageBanner from '../components/PageBanner';
 import {getRole, setRole} from '../components/demoRole';
 import type {Role} from '../components/demoRole';
 
@@ -16,8 +18,9 @@ const finished = ['settled', 'cancelled', 'refunded'];
 export default function Account() {
   const nav = useNavigate();
   const [role, setRoleState] = useState<Role>(getRole());
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const me = getUser();
+  const [name, setName] = useState(me?.name ?? '');
+  const [phone, setPhone] = useState(me?.phone ?? '');
   const [note, setNote] = useState('');
   const [planNote, setPlanNote] = useState('');
   const [verifyNote, setVerifyNote] = useState('');
@@ -27,7 +30,7 @@ export default function Account() {
 
   const used = mine.data?.length ?? 0;
   const pct = Math.min(100, Math.round((used / FREE_LISTINGS) * 100));
-  const active = reqs.data?.filter(r => !finished.includes(r.status)).length ?? 0;
+  const active = reqs.data?.filter(r => r.renter === 'You' && !finished.includes(r.status)).length ?? 0;
   const openRequests = reqs.data?.filter(r => r.status === 'requested').length ?? 0;
 
   const switchTo = (r: Role) => {
@@ -41,12 +44,13 @@ export default function Account() {
   };
   const verify = (e: FormEvent) => {
     e.preventDefault();
-    setVerifyNote('Sent for review. Demo only, nothing is stored yet.');
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    submitVerification(name, String(f.get('ownerPhone') ?? '')).then(() => setVerifyNote('Sent for review. An admin will check it on the Admin page.'));
   };
 
   return (
     <>
-      <h1>Account</h1>
+      <PageBanner eyebrow="Your profile" title="Account">Your details, your plan and your verification.</PageBanner>
       <div className="grid gap-6 lg:grid-cols-[22rem_1fr] lg:items-start">
         {/* Left: who you are. The same for everyone. */}
         <form onSubmit={save} className="card grid gap-4 !p-6">
@@ -66,7 +70,7 @@ export default function Account() {
           <button type="submit" className="btn">Save</button>
           <p role="status" className="text-sm text-navy">{note}</p>
           <hr className="border-line" />
-          <button type="button" className="btn-line" onClick={() => nav('/auth')}>Log out</button>
+          <button type="button" className="btn-line" onClick={() => { signOut(); nav('/auth?mode=login'); }}>Log out</button>
           <button type="button" className="min-h-11 text-sm font-medium text-navy underline underline-offset-4" onClick={() => switchTo(lister ? 'renter' : 'lister')}>
             Demo: switch to {lister ? 'renter' : 'lister'} view
           </button>

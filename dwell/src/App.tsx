@@ -18,6 +18,7 @@ import Admin from './pages/Admin';
 import AuthGate from './components/AuthGate';
 import {useSession} from './components/session';
 import RequireAuth from './components/RequireAuth';
+import LoadingOverlay from './components/LoadingOverlay';
 import {configured} from './lib/supabase';
 
 const baseNav=[['/explore','Explore'],['/map','Map'],['/messages','Messages'],['/bookings','Bookings'],['/lister','List a place'],['/account','Account']];
@@ -30,6 +31,7 @@ export default function App(){const {pathname}=useLocation();const user=useSessi
 <MenuButton open={open} onClick={()=>setOpen(o=>!o)}/></div></header>
 <MenuPanel open={open} onClose={close} items={nav}/>
 <AuthGate/>
+<LoadingOverlay/>
 {!configured&&<p role="alert" className="bg-accent px-4 py-2 text-center text-sm font-medium text-primary">Dwell is not connected to its database yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env (see .env.example), then restart.</p>}
 <main key={pathname} className="rise mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"><ErrorBoundary><Routes>
 <Route path="/" element={<Home/>}/><Route path="/auth" element={<Auth/>}/>

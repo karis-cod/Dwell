@@ -14,3 +14,7 @@
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @keyframes slide-in{from{opacity:0;transform:translateX(24px)}}
 .slide-in{animation:slide-in .6s cubic-bezier(.2,.7,.2,1) backwards}
+@keyframes dwell-spin{to{transform:rotate(360deg)}}
+.dwell-ring{animation:dwell-spin .9s linear infinite}
+/* A spinner is feedback, not decoration: it keeps turning (slowly) even with reduced motion. */
+@media (prefers-reduced-motion:reduce){.dwell-ring.dwell-ring{animation:dwell-spin 2.4s linear infinite!important}}

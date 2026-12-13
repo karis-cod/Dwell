@@ -1,14 +1,30 @@
 import {createClient} from '@supabase/supabase-js';
+import {markFailed, track} from './busy';
 
 // Only the project URL and the publishable (anon) key belong in the browser. Never put a secret key here.
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
+
+// Every request to Supabase goes through here, so the loading overlay knows when the app is waiting.
+const trackedFetch: typeof fetch = async (input, init) => {
+  const done = track();
+  try {
+    const res = await fetch(input, init);
+    done(true);
+    return res;
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') markFailed(); // no internet, or the server cannot be reached
+    done(false);
+    throw e;
+  }
+};
 
 export const configured = Boolean(url && key);
 
 // A placeholder keeps the app from crashing when the keys are missing; App.tsx shows a setup banner instead.
 export const supabase = createClient(url || 'http://localhost:54321', key || 'not-configured', {
   auth: {persistSession: true, autoRefreshToken: true},
+  global: {fetch: trackedFetch},
 });
 
 // Turns a Supabase / Edge Function error into a short sentence a person can read.

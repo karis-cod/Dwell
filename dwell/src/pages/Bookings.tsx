@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import {getRequests, naira} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import PageBanner from '../components/PageBanner';
-import {getRole} from '../components/demoRole';
+import {useSession} from '../components/session';
 import StatusBadge, {statusHint} from '../components/StatusBadge';
 
 const finished = ['settled', 'cancelled', 'refunded'];
@@ -12,9 +12,8 @@ const tabs: [Tab, string][] = [['all', 'All'], ['active', 'Active'], ['finished'
 
 export default function Bookings() {
   const {data: all = [], loading, error} = useLoad(getRequests);
-  const lister = getRole() === 'lister';
-  // Renters see their own bookings. Listers see the ones made on their places.
-  const data = all.filter(r => (lister ? r.renter !== 'You' : r.renter === 'You'));
+  const lister = useSession()?.role === 'lister';
+  const data = all; // the database only returns bookings you are part of
   const [tab, setTab] = useState<Tab>('all');
 
   const isDone = (s: string) => finished.includes(s);

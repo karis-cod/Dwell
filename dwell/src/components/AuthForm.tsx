@@ -2,8 +2,9 @@ import {useState} from 'react';
 import type {FormEvent} from 'react';
 import Field from './Field';
 import {IconHome, IconSearch} from './Icons';
-import {getUser, signIn} from './session';
-import type {Role} from './demoRole';
+import {getRole, refreshUser, sendPasswordReset, signIn, signUp} from './session';
+
+type Role = 'renter' | 'lister';
 
 const roles = [
   {id: 'renter' as Role, title: 'Find a place', text: 'Browse and pay safely', Icon: IconSearch},
@@ -36,6 +37,7 @@ type Props = {
   initialRole?: Role;
   compact?: boolean;
   onDone: (user: {role: Role}) => void;
+  // The confirm-email case: no session yet, so nothing to redirect to.
 };
 
 // The one sign up / log in form. The Auth page and the pop-up both use it, so they always match.
@@ -45,6 +47,7 @@ export default function AuthForm({initialMode = 'signup', initialRole = 'renter'
   const [v, setV] = useState({name: '', phone: '', email: '', password: ''});
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [agree, setAgree] = useState(false);
+  const [lt, setLt] = useState<'landlord' | 'agent'>('landlord');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const signup = mode === 'signup';
@@ -62,14 +65,23 @@ export default function AuthForm({initialMode = 'signup', initialRole = 'renter'
     setErrs(er);
     if (Object.keys(er).length) return;
     setBusy(true);
-    // Demo: pretend to wait for a server. Blessed replaces this block with Supabase sign up / log in.
-    setTimeout(() => {
-      const old = getUser();
-      const user = {name: signup ? v.name.trim() : old?.email === v.email ? old.name : v.email.split('@')[0], email: v.email.trim(), phone: signup ? v.phone : old?.phone, role: signup ? role : old?.role ?? role};
-      signIn(user);
-      setBusy(false);
-      onDone(user);
-    }, 600);
+    setNote('');
+    (async () => {
+      try {
+        if (signup) {
+          const {needsConfirm} = await signUp({name: v.name, phone: v.phone, email: v.email, password: v.password, role, lister_type: lt});
+          if (!needsConfirm) await refreshUser();
+          if (needsConfirm) { setNote(`We sent a link to ${v.email}. Open it to confirm your email, then log in.`); setMode('login'); return; }
+        } else {
+          await signIn(v.email, v.password);
+        }
+        onDone({role: signup ? role : getRole() === 'lister' ? 'lister' : 'renter'});
+      } catch (e) {
+        setErrs({form: (e as Error).message});
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
 
   return (
@@ -102,6 +114,19 @@ export default function AuthForm({initialMode = 'signup', initialRole = 'renter'
           </fieldset>
         )}
 
+        {signup && role === 'lister' && (
+          <fieldset>
+            <legend className="mb-1 text-sm font-medium">I am a</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {(['landlord', 'agent'] as const).map(t => (
+                <label key={t} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border-2 border-line bg-white px-3 text-sm font-medium capitalize has-[:checked]:border-primary has-[:checked]:bg-panel">
+                  <input type="radio" name="lister_type" className="accent-primary" checked={lt === t} onChange={() => setLt(t)} />{t}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         {signup && (
           <div className={compact ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
             <Field label="Full name" name="name" autoComplete="name" value={v.name} onChange={e => set('name')(e.target.value)} error={errs.name} />
@@ -120,8 +145,9 @@ export default function AuthForm({initialMode = 'signup', initialRole = 'renter'
         </div>
 
         {!signup && (
-          <button type="button" className="-mt-2 min-h-11 self-start text-left text-sm font-medium text-navy underline underline-offset-4" onClick={() => setNote(emailOk(v.email) ? `Demo: a reset link would be sent to ${v.email}.` : 'Enter your email above first.')}>Forgot password?</button>
+          <button type="button" className="-mt-2 min-h-11 self-start text-left text-sm font-medium text-navy underline underline-offset-4" onClick={() => { if (!emailOk(v.email)) return setNote('Enter your email above first.'); sendPasswordReset(v.email).then(() => setNote(`If ${v.email} has an account, a reset link is on its way.`)).catch(e => setErrs({form: (e as Error).message})); }}>Forgot password?</button>
         )}
+        {errs.form && <p role="alert" className="rounded-xl bg-white px-4 py-3 text-sm text-ink ring-1 ring-inset ring-accent">{errs.form}</p>}
         {note && <p role="status" className="rounded-xl bg-panel px-4 py-3 text-sm text-primary">{note}</p>}
 
         {signup && (
@@ -139,7 +165,6 @@ export default function AuthForm({initialMode = 'signup', initialRole = 'renter'
         </button>
         {signup && role === 'lister' && <p className="text-center text-xs text-soft">After this you verify your ID, so students can trust your listings.</p>}
       </form>
-      <p className="mt-4 text-center text-xs text-soft">Demo only: nothing is sent or saved on a server yet.</p>
     </div>
   );
 }

@@ -1,52 +1,56 @@
 import {useState} from 'react';
 import type {FormEvent} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import {getMyListings, getRequests, submitVerification} from '../lib/api';
+import {FREE_LISTINGS, getMyListings, getMyVerification, getRequests, submitVerification, updateProfile} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import Field from '../components/Field';
 import {IconHome, IconKey, IconSearch} from '../components/Icons';
 import {getUser, signOut} from '../components/session';
 import PageBanner from '../components/PageBanner';
-import {getRole, setRole} from '../components/demoRole';
-import type {Role} from '../components/demoRole';
+import {refreshUser} from '../components/session';
 
-// Daniel's idea: a lister gets a few free listings and pays for Premium to list more.
-// The number is a placeholder until the team agrees the real limit.
-const FREE_LISTINGS = 3;
 const finished = ['settled', 'cancelled', 'refunded'];
 
 export default function Account() {
   const nav = useNavigate();
-  const [role, setRoleState] = useState<Role>(getRole());
   const me = getUser();
+  const role = me?.role ?? 'renter';
   const [name, setName] = useState(me?.name ?? '');
   const [phone, setPhone] = useState(me?.phone ?? '');
   const [note, setNote] = useState('');
   const [planNote, setPlanNote] = useState('');
   const [verifyNote, setVerifyNote] = useState('');
+  const lister = role === 'lister';
   const mine = useLoad(getMyListings);
   const reqs = useLoad(getRequests);
-  const lister = role === 'lister';
+  const ver = useLoad(getMyVerification);
+  const [busy, setBusy] = useState(false);
 
   const used = mine.data?.length ?? 0;
   const pct = Math.min(100, Math.round((used / FREE_LISTINGS) * 100));
-  const active = reqs.data?.filter(r => r.renter === 'You' && !finished.includes(r.status)).length ?? 0;
+  const active = reqs.data?.filter(r => !finished.includes(r.status)).length ?? 0;
   const openRequests = reqs.data?.filter(r => r.status === 'requested').length ?? 0;
 
-  const switchTo = (r: Role) => {
-    setRole(r);
-    setRoleState(r);
-    setNote('');
-  };
   const save = (e: FormEvent) => {
     e.preventDefault();
-    setNote('Saved. Demo only, nothing is stored yet.');
+    setNote('');
+    updateProfile(name, phone).then(refreshUser).then(() => setNote('Saved.')).catch(err => setNote((err as Error).message));
   };
   const verify = (e: FormEvent) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget as HTMLFormElement);
-    submitVerification(name, String(f.get('ownerPhone') ?? '')).then(() => setVerifyNote('Sent for review. An admin will check it on the Admin page.'));
+    const form = e.currentTarget as HTMLFormElement;
+    const f = new FormData(form);
+    const idFile = f.get('id') as File | null;
+    const letter = f.get('letter') as File | null;
+    if (!idFile?.size) return setVerifyNote('Add a photo or PDF of your ID.');
+    setBusy(true);
+    setVerifyNote('');
+    submitVerification(idFile, letter?.size ? letter : null, String(f.get('ownerPhone') ?? ''))
+      .then(() => { setVerifyNote('Sent for review. The Dwell team will check it.'); form.reset(); ver.reload(); })
+      .catch(err => setVerifyNote((err as Error).message))
+      .finally(() => setBusy(false));
   };
+  const vState = ver.data?.request === 'pending' ? 'Pending review' : me?.verification === 'verified' ? 'Verified' : ver.data?.request === 'rejected' || me?.verification === 'rejected' ? 'Rejected. Send again' : 'Not verified yet';
 
   return (
     <>
@@ -61,7 +65,7 @@ export default function Account() {
             <div className="min-w-0">
               <p className="truncate font-head text-lg font-semibold text-primary">{name.trim() || 'Your name'}</p>
               <span className={`mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold text-primary ${lister ? 'bg-accent' : 'bg-panel'}`}>
-                {lister ? 'Lister' : 'Renter'}
+                {role === 'admin' ? 'Admin' : lister ? 'Lister' : 'Renter'}
               </span>
             </div>
           </div>
@@ -71,9 +75,6 @@ export default function Account() {
           <p role="status" className="text-sm text-navy">{note}</p>
           <hr className="border-line" />
           <button type="button" className="btn-line" onClick={() => { signOut(); nav('/auth?mode=login'); }}>Log out</button>
-          <button type="button" className="min-h-11 text-sm font-medium text-navy underline underline-offset-4" onClick={() => switchTo(lister ? 'renter' : 'lister')}>
-            Demo: switch to {lister ? 'renter' : 'lister'} view
-          </button>
         </form>
 
         {/* Right: what you do. Different for renters and listers. */}
@@ -102,20 +103,20 @@ export default function Account() {
                 <div className="h-full rounded-full bg-primary transition-all" style={{width: `${pct}%`}} />
               </div>
               <p className="mb-4 text-sm text-soft">Need more? Premium lets you list without a limit.</p>
-              <button type="button" className="btn-accent" onClick={() => setPlanNote('Premium checkout opens once payment is connected. Demo only.')}>Upgrade to Premium</button>
+              <button type="button" className="btn-accent" onClick={() => setPlanNote('Premium is coming soon. For now every lister gets the free plan.')}>Upgrade to Premium</button>
               <p role="status" className="mt-2 text-sm text-navy">{planNote}</p>
             </section>
 
             <form onSubmit={verify} className="card grid gap-4 !p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="!mb-0 !text-xl">Verify yourself</h2>
-                <span className="rounded-full bg-panel px-3 py-1 text-xs font-semibold text-primary">Not verified yet</span>
+                <span className="rounded-full bg-panel px-3 py-1 text-xs font-semibold text-primary">{vState}</span>
               </div>
               <p className="text-sm text-soft">Dwell checks your ID and proof that you may let the place, so students can trust your listings.</p>
-              <Field label="ID (a mock one is fine for the demo)" name="id" type="file" accept="image/*,.pdf" className="file:mr-3 file:rounded-lg file:border-0 file:bg-panel file:px-3 file:py-1 file:text-primary" />
+              <Field label="ID (photo or PDF)" name="id" type="file" accept="image/*,.pdf" className="file:mr-3 file:rounded-lg file:border-0 file:bg-panel file:px-3 file:py-1 file:text-primary" />
               <Field label="Owner letter" name="letter" type="file" accept="image/*,.pdf" className="file:mr-3 file:rounded-lg file:border-0 file:bg-panel file:px-3 file:py-1 file:text-primary" />
               <Field label="Owner phone" name="ownerPhone" type="tel" autoComplete="off" />
-              <button type="submit" className="btn">Submit for review</button>
+              <button type="submit" className="btn" disabled={busy || vState === 'Pending review' || vState === 'Verified'}>{busy ? 'Sending…' : 'Submit for review'}</button>
               <p role="status" className="text-sm text-navy">{verifyNote}</p>
             </form>
           </div>
@@ -140,7 +141,7 @@ export default function Account() {
             <section className="card flex flex-wrap items-center justify-between gap-4 !p-6">
               <div className="flex items-center gap-4">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent text-primary"><IconHome className="h-5 w-5" /></span>
-                <div><h2 className="!mb-0 !text-lg">Own a place too?</h2><p className="text-sm text-soft">Switch to a lister account to add your own listings.</p></div>
+                <div><h2 className="!mb-0 !text-lg">Own a place too?</h2><p className="text-sm text-soft">Create a lister account to add your own listings.</p></div>
               </div>
               <Link to="/auth?role=lister" className="btn-line">Join as a lister</Link>
             </section>

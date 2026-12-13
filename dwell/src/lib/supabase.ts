@@ -1,0 +1,37 @@
+import {createClient} from '@supabase/supabase-js';
+
+// Only the project URL and the publishable (anon) key belong in the browser. Never put a secret key here.
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
+
+export const configured = Boolean(url && key);
+
+// A placeholder keeps the app from crashing when the keys are missing; App.tsx shows a setup banner instead.
+export const supabase = createClient(url || 'http://localhost:54321', key || 'not-configured', {
+  auth: {persistSession: true, autoRefreshToken: true},
+});
+
+// Turns a Supabase / Edge Function error into a short sentence a person can read.
+export function explain(e: unknown): Error {
+  const m = (e as {message?: string})?.message ?? 'Something went wrong. Try again.';
+  const map: [RegExp, string][] = [
+    [/room not available/i, 'This room is no longer available.'],
+    [/only renters can book/i, 'Only renter accounts can book a room.'],
+    [/duplicate key.*one_live_booking/i, 'Someone else already has a live booking on this room.'],
+    [/wrong booking status/i, 'This booking has already moved on. Refresh the page.'],
+    [/not allowed/i, 'You cannot do that on this booking.'],
+    [/Failed to fetch|NetworkError/i, 'Could not reach the server. Check your connection.'],
+  ];
+  return new Error(map.find(([r]) => r.test(m))?.[1] ?? m);
+}
+
+// Edge Function errors hide the useful message in the response body.
+export async function fnError(error: unknown): Promise<Error> {
+  try {
+    const body = await (error as {context?: Response}).context?.json();
+    if (body?.error) return new Error(body.error);
+  } catch {
+    // fall through
+  }
+  return explain(error);
+}

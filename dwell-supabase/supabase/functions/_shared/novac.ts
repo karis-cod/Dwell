@@ -26,3 +26,33 @@ export async function getUser(req: Request) {
   const {data} = await serviceClient().auth.getUser(token);
   return data.user ?? null;
 }
+
+// Asks Novac whether a payment really went through. Never trust the browser or a webhook body on its own.
+// Docs: GET /checkout/transaction/{transactionRef} with the key as a Bearer token.
+export async function verifyWithNovac(reference: string): Promise<{paid: boolean; amount: number | null}> {
+  const res = await fetch(`${NOVAC_BASE}/checkout/transaction/${encodeURIComponent(reference)}`, {
+    headers: {Authorization: `Bearer ${Deno.env.get("NOVAC_SECRET_KEY")}`},
+  });
+  const raw = await res.json().catch(() => ({}));
+  console.log("novac verify", res.status, JSON.stringify(raw)); // check the real shape during sandbox testing
+  // The response body is not documented yet. Only a clear success word counts as paid; adjust after one sandbox payment.
+  const word = String(raw?.data?.statusMessage ?? raw?.data?.status ?? raw?.data?.transactionStatus ?? "").toLowerCase();
+  const amt = Number(raw?.data?.amount);
+  return {paid: res.ok && ["success", "successful", "paid", "completed"].includes(word), amount: Number.isFinite(amt) ? amt / AMOUNT_SCALE : null};
+}
+
+// Marks the payment successful and the booking "held". Safe to call twice.
+export async function confirmPayment(reference: string) {
+  const db = serviceClient();
+  const {data: pay} = await db.from("payments").select("amount, currency, status").eq("reference", reference).maybeSingle();
+  if (!pay) return {ok: false, error: "Unknown payment reference."};
+  if (pay.status === "successful") return {ok: true};
+  if (!SIMULATE) {
+    const v = await verifyWithNovac(reference);
+    if (!v.paid) return {ok: false, paid: false};
+    if (v.amount !== null && v.amount !== Number(pay.amount)) return {ok: false, error: "Amount does not match."};
+  }
+  const {error} = await db.rpc("confirm_payment", {p_reference: reference, p_amount: pay.amount, p_currency: pay.currency});
+  if (error) return {ok: false, error: error.message};
+  return {ok: true};
+}

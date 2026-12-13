@@ -6,7 +6,7 @@ import type {Booking as BookingT, ReleaseChecklist} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import PageBanner from '../components/PageBanner';
 import StatusBadge from '../components/StatusBadge';
-import {getRole, setRole} from '../components/demoRole';
+import {useSession} from '../components/session';
 import {IconCheck} from '../components/Icons';
 
 const steps = [['requested', 'Requested'], ['accepted', 'Accepted'], ['held', 'Paid and held'], ['released', 'Released'], ['settled', 'Settled']] as const;
@@ -72,7 +72,7 @@ export default function Booking() {
   const returnStatus = q.get('status') ?? '';
   const load = useCallback(() => getBooking(id), [id]);
   const {data: b, loading, error, reload} = useLoad(load);
-  const [role, setR] = useState(getRole());
+  const user = useSession();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
@@ -93,12 +93,12 @@ export default function Booking() {
     try { await fn(); if (done) setNote(done); setMode(''); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
-  const switchRole = () => { const n = role === 'renter' ? 'lister' : 'renter'; setRole(n); setR(n); setMode(''); setNote(''); setErr(''); };
 
   if (loading) return <div className="grid gap-4"><div className="skeleton h-40" /><div className="skeleton h-64" /></div>;
   if (error || !b) return <div className="card py-12 text-center"><h2>Booking not found</h2><p className="mb-5 text-soft">{error ?? 'It may have been removed.'}</p><Link to="/bookings" className="btn">Back to bookings</Link></div>;
 
-  const isLister = role === 'lister';
+  const isLister = user?.id === b.lister_id;
+  const isRenter = user?.id === b.renter_id;
   const allChecked = Object.values(checked).every(Boolean);
   const showSandbox = !!reference && returnStatus === 'simulated' && b.status === 'accepted';
 
@@ -123,17 +123,17 @@ export default function Booking() {
               <><p className="text-soft">{b.renter_name} wants this place. Accept so they can pay.</p>
                 <div className="flex flex-wrap gap-3"><button className="btn" disabled={busy} onClick={() => run(() => acceptBooking(b.id), 'Request accepted. The renter can now pay.')}>Accept request</button>
                   <button className="btn-line" disabled={busy} onClick={() => run(() => cancelBooking(b.id))}>Decline</button></div></>)}
-            {b.status === 'requested' && !isLister && (
+            {b.status === 'requested' && isRenter && (
               <><p className="text-soft">Waiting for {b.lister_name} to accept your request.</p>
                 <button className="btn-line self-start" disabled={busy} onClick={() => run(() => cancelBooking(b.id))}>Cancel request</button></>)}
-            {b.status === 'accepted' && !isLister && !showSandbox && (
+            {b.status === 'accepted' && isRenter && !showSandbox && (
               <><p className="text-soft">Accepted. Pay {naira(b.amount)} to Dwell. The lister is not paid until you release the money.</p>
                 <div className="flex flex-wrap gap-3">
                   <button className="btn-accent" disabled={busy} onClick={() => run(async () => { const url = await startPayment(b.id); if (url.startsWith('/')) nav(url); else window.location.assign(url); })}>Pay {naira(b.amount)} with Novac</button>
                   <button className="btn-line" disabled={busy} onClick={() => run(() => cancelBooking(b.id))}>Cancel booking</button></div>
                 {isSandbox && <p className="text-xs text-soft">Sandbox payment · settlement simulated</p>}</>)}
             {b.status === 'accepted' && isLister && <p className="text-soft">Waiting for the renter to pay. Nothing is paid to you yet.</p>}
-            {b.status === 'held' && !isLister && mode === '' && (
+            {b.status === 'held' && isRenter && mode === '' && (
               <><p className="text-soft">Your money is held. Visit the place and collect the key before you release it.</p>
                 <div className="flex flex-wrap gap-3"><button className="btn" onClick={() => setMode('release')}>Release money</button>
                   <button className="btn-line" onClick={() => setMode('problem')}>Report a problem</button></div></>)}
@@ -162,7 +162,7 @@ export default function Booking() {
             {b.status === 'released' && isLister && (
               <><p className="text-soft">{b.renter_name} released {naira(b.amount)}.</p>
                 <button className="btn self-start" disabled={busy} onClick={() => run(() => acceptReleasedMoney(b.id), 'Money accepted. This booking is settled (simulated).')}>Accept money</button></>)}
-            {b.status === 'released' && !isLister && <p className="text-soft">You released the money. Waiting for {b.lister_name} to accept it.</p>}
+            {b.status === 'released' && isRenter && <p className="text-soft">You released the money. Waiting for {b.lister_name} to accept it.</p>}
             {b.status === 'settled' && <Note kind="ok">Settled. The lister has accepted the money (simulated). Enjoy the new place.</Note>}
             {['cancelled', 'refunded', 'disputed'].includes(b.status) && <Link to="/bookings" className="btn-line self-start">Back to bookings</Link>}
           </div>}
@@ -176,7 +176,7 @@ export default function Booking() {
             <div className="flex justify-between gap-3 border-t border-line pt-3"><dt className="text-soft">Total</dt><dd className="font-head text-xl font-bold text-primary">{naira(b.amount)}</dd></div>
             {b.transactions[0] && <div className="flex justify-between gap-3"><dt className="text-soft">Payment ref</dt><dd className="break-all text-right font-mono text-xs">{b.transactions[0].reference}</dd></div>}
           </dl>
-          <button className="mt-2 text-left text-xs text-soft underline underline-offset-4" onClick={switchRole}>Demo: viewing as {role}. Switch to {role === 'renter' ? 'lister' : 'renter'}.</button>
+          <p className="mt-2 text-xs text-soft">You are the {isLister ? 'lister' : isRenter ? 'renter' : 'Dwell admin (view only)'} on this booking.</p>
         </aside>
       </div>
     </>

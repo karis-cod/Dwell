@@ -17,10 +17,12 @@ import AddListing from './pages/AddListing';
 import Admin from './pages/Admin';
 import AuthGate from './components/AuthGate';
 import {useSession} from './components/session';
+import RequireAuth from './components/RequireAuth';
+import {configured} from './lib/supabase';
 
 const baseNav=[['/explore','Explore'],['/map','Map'],['/messages','Messages'],['/bookings','Bookings'],['/lister','List a place'],['/account','Account']];
 
-export default function App(){const {pathname}=useLocation();const user=useSession();const nav=user?baseNav:[...baseNav.filter(([t])=>t!=='/account'),['/auth','Sign up / Log in']];const [open,setOpen]=useState(false);const close=useCallback(()=>setOpen(false),[]);useEffect(()=>{window.scrollTo(0,0);close()},[pathname,close]);return <div className="flex min-h-screen flex-col">
+export default function App(){const {pathname}=useLocation();const user=useSession();const nav=user?(user.role==='admin'?[...baseNav,['/admin','Admin']]:baseNav):[...baseNav.filter(([t])=>t!=='/account'),['/auth','Sign up / Log in']];const [open,setOpen]=useState(false);const close=useCallback(()=>setOpen(false),[]);useEffect(()=>{window.scrollTo(0,0);close()},[pathname,close]);return <div className="flex min-h-screen flex-col">
 <header className="sticky top-0 z-50 bg-purple/95 text-white backdrop-blur">
 <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 py-3">
 <Link to="/" className="mr-auto flex items-center gap-2 font-head text-xl font-bold"><img src="/favicon.svg" alt="" className="h-9 w-9 rounded-xl ring-1 ring-white/60"/>Dwell</Link>
@@ -28,13 +30,14 @@ export default function App(){const {pathname}=useLocation();const user=useSessi
 <MenuButton open={open} onClick={()=>setOpen(o=>!o)}/></div></header>
 <MenuPanel open={open} onClose={close} items={nav}/>
 <AuthGate/>
+{!configured&&<p role="alert" className="bg-accent px-4 py-2 text-center text-sm font-medium text-primary">Dwell is not connected to its database yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to .env (see .env.example), then restart.</p>}
 <main key={pathname} className="rise mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"><ErrorBoundary><Routes>
 <Route path="/" element={<Home/>}/><Route path="/auth" element={<Auth/>}/>
 <Route path="/explore" element={<Explore/>}/><Route path="/map" element={<MapPage/>}/>
-<Route path="/property/:id" element={<Property/>}/><Route path="/messages" element={<Messages/>}/>
-<Route path="/booking/:id" element={<Booking/>}/><Route path="/bookings" element={<Bookings/>}/>
-<Route path="/account" element={<Account/>}/><Route path="/lister" element={<Lister/>}/>
-<Route path="/lister/new" element={<AddListing/>}/><Route path="/admin" element={<Admin/>}/>
+<Route path="/property/:id" element={<Property/>}/><Route path="/messages" element={<RequireAuth><Messages/></RequireAuth>}/>
+<Route path="/booking/:id" element={<RequireAuth><Booking/></RequireAuth>}/><Route path="/bookings" element={<RequireAuth><Bookings/></RequireAuth>}/>
+<Route path="/account" element={<RequireAuth><Account/></RequireAuth>}/><Route path="/lister" element={<RequireAuth><Lister/></RequireAuth>}/>
+<Route path="/lister/new" element={<RequireAuth role="lister"><AddListing/></RequireAuth>}/><Route path="/admin" element={<RequireAuth role="admin"><Admin/></RequireAuth>}/>
 <Route path="*" element={<p>Page not found. <Link to="/explore" className="text-navy underline">Browse places</Link></p>}/>
 </Routes></ErrorBoundary></main>
 <Footer/>

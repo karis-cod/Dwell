@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import AuthForm from './AuthForm';
-import {useSession} from './session';
+import {useAuth} from './session';
 
 const SHOWN = 'dwell-gate-shown';
 const WAIT_MS = 15000;
@@ -10,7 +10,7 @@ const WAIT_MS = 15000;
 //  1. taps a place (they are sent there right after signing up), or
 //  2. has been on the site for 15 seconds without signing up (once per visit).
 export default function AuthGate() {
-  const user = useSession();
+  const {user, ready} = useAuth();
   const {pathname} = useLocation();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
@@ -33,7 +33,7 @@ export default function AuthGate() {
 
   // 1. Tapping a place while signed out.
   useEffect(() => {
-    if (user || onAuthPage) return;
+    if (user || !ready || onAuthPage) return;
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const a = (e.target as Element | null)?.closest?.('a[href^="/property/"]') as HTMLAnchorElement | null;
@@ -46,11 +46,11 @@ export default function AuthGate() {
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
-  }, [user, onAuthPage, show]);
+  }, [user, ready, onAuthPage, show]);
 
   // 2. Fifteen seconds on the site, once per visit.
   useEffect(() => {
-    if (user || onAuthPage) return;
+    if (user || !ready || onAuthPage) return;
     let seen = false;
     try { seen = sessionStorage.getItem(SHOWN) === '1'; } catch { /* ignore */ }
     if (seen) return;
@@ -59,7 +59,7 @@ export default function AuthGate() {
       show('time');
     }, WAIT_MS);
     return () => clearTimeout(t);
-  }, [user, onAuthPage, pathname, show]);
+  }, [user, ready, onAuthPage, pathname, show]);
 
   // Dialog behaviour: Escape closes, Tab stays inside, the page behind does not scroll.
   useEffect(() => {

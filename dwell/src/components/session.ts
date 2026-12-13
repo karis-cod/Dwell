@@ -1,61 +1,67 @@
 import {useSyncExternalStore} from 'react';
-import {setRole} from './demoRole';
-import type {Role} from './demoRole';
+import {configured, supabase} from '../lib/supabase';
 
-// Demo sign-in: remembers who "signed in" on this device. Nothing is checked or sent anywhere.
-// Blessed swaps this for Supabase Auth later; keep these four names so the screens do not change.
-export type SessionUser = {name: string; email: string; phone?: string; role: Role};
+// Real sign-in through Supabase Auth. The profile (role, name, verification) comes from the profiles table.
+export type Role = 'renter' | 'lister' | 'admin';
+export type SessionUser = {id: string; email: string; name: string; phone: string; role: Role; verification: string; lister_type: string | null};
+type State = {user: SessionUser | null; ready: boolean};
 
-const KEY = 'dwell-demo-user';
-const EVENT = 'dwell-session';
+let state: State = {user: null, ready: !configured};
+const subs = new Set<() => void>();
+const set = (s: State) => { state = s; subs.forEach(f => f()); };
 
-export function getUser(): SessionUser | null {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as SessionUser) : null;
-  } catch {
-    return null;
-  }
+async function load(uid: string, email: string): Promise<SessionUser | null> {
+  const {data} = await supabase.from('profiles').select('id, role, full_name, phone, verification, lister_type').eq('id', uid).maybeSingle();
+  if (!data) return null;
+  return {id: data.id, email, name: data.full_name ?? '', phone: data.phone ?? '', role: data.role as Role, verification: data.verification, lister_type: data.lister_type};
 }
 
-function notify() {
-  window.dispatchEvent(new Event(EVENT));
+export async function refreshUser() {
+  const {data} = await supabase.auth.getSession();
+  const u = data.session?.user;
+  set({user: u ? await load(u.id, u.email ?? '') : null, ready: true});
 }
 
-export function signIn(user: SessionUser) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(user));
-  } catch {
-    // Storage blocked: the demo still works until the page reloads.
-  }
-  setRole(user.role);
-  notify();
+if (configured) {
+  refreshUser();
+  supabase.auth.onAuthStateChange((_e, session) => {
+    // Defer: calling Supabase inside this callback can deadlock the auth lock.
+    setTimeout(async () => {
+      const u = session?.user;
+      set({user: u ? await load(u.id, u.email ?? '') : null, ready: true});
+    }, 0);
+  });
 }
 
-export function signOut() {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    // ignore
-  }
-  notify();
+export const getUser = () => state.user;
+export const getRole = (): Role => state.user?.role ?? 'renter';
+
+export async function signUp(v: {name: string; phone: string; email: string; password: string; role: 'renter' | 'lister'; lister_type?: 'landlord' | 'agent'}) {
+  const {data, error} = await supabase.auth.signUp({
+    email: v.email.trim(), password: v.password,
+    options: {data: {full_name: v.name.trim(), phone: v.phone.trim(), role: v.role, lister_type: v.role === 'lister' ? v.lister_type ?? 'agent' : ''}},
+  });
+  if (error) throw new Error(/already registered/i.test(error.message) ? 'That email already has an account. Log in instead.' : error.message);
+  // No session means the project asks people to confirm their email first.
+  return {needsConfirm: !data.session};
 }
 
-// Re-renders the component when someone signs in or out (also across browser tabs).
-const subscribe = (cb: () => void) => {
-  window.addEventListener(EVENT, cb);
-  window.addEventListener('storage', cb);
-  return () => {
-    window.removeEventListener(EVENT, cb);
-    window.removeEventListener('storage', cb);
-  };
-};
-let last: string | null = null;
-let lastUser: SessionUser | null = null;
-const snapshot = () => {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(KEY); } catch { /* ignore */ }
-  if (raw !== last) { last = raw; lastUser = getUser(); }
-  return lastUser;
-};
-export const useSession = () => useSyncExternalStore(subscribe, snapshot, () => null);
+export async function signIn(email: string, password: string) {
+  const {error} = await supabase.auth.signInWithPassword({email: email.trim(), password});
+  if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong email or password.' : /not confirmed/i.test(error.message) ? 'Confirm your email first. Check your inbox.' : error.message);
+  await refreshUser();
+}
+
+export async function signOut() {
+  await supabase.auth.signOut();
+  set({user: null, ready: true});
+}
+
+export async function sendPasswordReset(email: string) {
+  const {error} = await supabase.auth.resetPasswordForEmail(email.trim(), {redirectTo: `${location.origin}/auth?mode=login`});
+  if (error) throw new Error(error.message);
+}
+
+const subscribe = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
+export const useAuth = () => useSyncExternalStore(subscribe, () => state, () => state);
+export const useSession = () => useAuth().user;

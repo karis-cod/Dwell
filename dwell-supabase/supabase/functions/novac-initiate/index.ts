@@ -1,5 +1,5 @@
 // POST { booking_id } → { checkout_url, reference }
-// Renter only, booking must be "accepted". Creates a pending transaction, then asks Novac for a checkout link.
+// Renter only, booking must be "accepted". Creates a payment record, then asks Novac for a checkout link.
 import { AMOUNT_SCALE, cors, getUser, json, NOVAC_BASE, serviceClient, SIMULATE } from "../_shared/novac.ts";
 
 Deno.serve(async (req) => {
@@ -21,9 +21,8 @@ Deno.serve(async (req) => {
   // Novac adds ?reference=...&status=... to this URL when the renter comes back.
   const redirectUrl = `${appUrl}/booking/${b.id}`;
 
-  const { error: insErr } = await db.from("transactions").insert({
-    booking_id: b.id, reference, amount: b.amount, currency: "NGN",
-  });
+  // create_payment only works for an accepted booking and records the reference we will verify later.
+  const { error: insErr } = await db.rpc("create_payment", { p_booking: b.id, p_reference: reference });
   if (insErr) return json({ error: "Could not start payment" }, 500);
 
   if (SIMULATE) return json({ checkout_url: `${redirectUrl}?reference=${reference}&status=simulated`, reference });

@@ -3,15 +3,15 @@
 | Function | What it does |
 |---|---|
 | `novac-initiate` | Renter taps Pay. Creates a transaction row and a Novac checkout link. |
-| `novac-verify` | Browser returns from Novac. Server asks Novac if it was paid, then sets the booking to `held`. |
+| `novac-verify` | Browser returns from Novac. Server asks Novac if it was paid, then `confirm_payment` sets the booking to `held`. |
+| `novac-webhook` | Novac calls it when a payment finishes. Logs to `payment_events`, then verifies the same way. |
 
 ## Secrets (set with `supabase secrets set NAME=value`; never commit them)
 `NOVAC_PUBLIC_KEY`, `NOVAC_SECRET_KEY`, `APP_URL`, optional `NOVAC_BASE`, `NOVAC_AMOUNT_SCALE`, `NOVAC_SIMULATE=true` (skip Novac while testing).
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase.
 
-## Frontend env (only these two are safe in the browser)
-`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_NOVAC_MODE=live` to switch off the sandbox checkout in `src/lib/api.ts`.
-Live mode must also send the signed-in user's token instead of the anon key (the Supabase client does this once connected).
+## Frontend
+The website only needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. It calls these functions with the signed-in user's token. See `../SETUP.md`.
 
 ## Still to confirm with a Novac sandbox payment
 1. Plain checkout initiate endpoint: the docs show `/paymentlink/initiate`; `novac-initiate` calls `/initiate`.

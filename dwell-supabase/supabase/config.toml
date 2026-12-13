@@ -9,3 +9,7 @@ minimum_password_length = 8
 [auth.email]
 enable_signup = true
 enable_confirmations = false   # demo only. Turn ON before real users.
+
+# Novac calls this one without a Supabase login.
+[functions.novac-webhook]
+verify_jwt = false

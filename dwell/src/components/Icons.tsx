@@ -26,3 +26,15 @@ export const IconShield = ({className}: P) => (
 export const IconCheck = ({className}: P) => (
   <Svg className={className}><path d="m5 12 5 5 9-10" /></Svg>
 );
+export const IconMap = ({className}: P) => (
+  <Svg className={className}><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z" /><path d="M9 4v14M15 6v14" /></Svg>
+);
+export const IconChat = ({className}: P) => (
+  <Svg className={className}><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z" /></Svg>
+);
+export const IconVideo = ({className}: P) => (
+  <Svg className={className}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Svg>
+);
+export const IconUsers = ({className}: P) => (
+  <Svg className={className}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6" /></Svg>
+);

@@ -2,6 +2,8 @@ import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {getRequests, naira} from '../lib/api';
 import {useLoad} from '../lib/hooks';
+import PageBanner from '../components/PageBanner';
+import {useSession} from '../components/session';
 import StatusBadge, {statusHint} from '../components/StatusBadge';
 
 const finished = ['settled', 'cancelled', 'refunded'];
@@ -9,7 +11,9 @@ type Tab = 'all' | 'active' | 'finished';
 const tabs: [Tab, string][] = [['all', 'All'], ['active', 'Active'], ['finished', 'Finished']];
 
 export default function Bookings() {
-  const {data = [], loading, error} = useLoad(getRequests);
+  const {data: all = [], loading, error} = useLoad(getRequests);
+  const lister = useSession()?.role === 'lister';
+  const data = all; // the database only returns bookings you are part of
   const [tab, setTab] = useState<Tab>('all');
 
   const isDone = (s: string) => finished.includes(s);
@@ -18,7 +22,7 @@ export default function Bookings() {
 
   return (
     <>
-      <h1>My bookings</h1>
+      <PageBanner eyebrow={lister ? 'As a lister' : 'As a renter'} title={lister ? 'Bookings on your places' : 'My bookings'}>See where each booking stands and what to do next.</PageBanner>
       {loading ? (
         <div className="grid gap-3">{[1, 2, 3].map(i => <div key={i} className="skeleton h-24" />)}</div>
       ) : error ? (

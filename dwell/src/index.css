@@ -12,3 +12,5 @@
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 .rise{animation:rise .5s cubic-bezier(.2,.7,.2,1) backwards}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@keyframes slide-in{from{opacity:0;transform:translateX(24px)}}
+.slide-in{animation:slide-in .6s cubic-bezier(.2,.7,.2,1) backwards}

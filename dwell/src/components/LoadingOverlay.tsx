@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
-import {useNetwork} from '../lib/busy';
+import {useLocation} from 'react-router-dom';
+import {pulse, useNetwork} from '../lib/busy';
 
-const SHOW_AFTER = 350;   // quick requests never flash the overlay
+const SHOW_AFTER = 350;   // quick background requests never flash the overlay
 const MIN_VISIBLE = 500;  // once shown, stay long enough to look calm
 const OOPS_AFTER = 5000;  // offline this long: say so clearly
 const SLOW_AFTER = 12000;
@@ -21,27 +22,32 @@ export function Spinner({size = 72, still = false}: {size?: number; still?: bool
 }
 
 export default function LoadingOverlay() {
-  const {pending, failed, offline} = useNetwork();
+  const {pending, failed, offline, pulse: moving} = useNetwork();
+  const {pathname} = useLocation();
   const [shown, setShown] = useState(false);
   const [oops, setOops] = useState(false);
   const [slow, setSlow] = useState(false);
   const since = useRef(0);
+  const shownOnce = useRef(false);
   const retry = useRef<HTMLButtonElement>(null);
 
+  // Every time the page changes (and when the site first opens) the animation plays for a moment.
+  useEffect(() => { pulse(shownOnce.current ? 800 : 1100); shownOnce.current = true; }, [pathname]);
+
   const busy = pending > 0;
-  const active = busy || offline || failed;
+  const active = busy || offline || failed || moving;
 
   // Show after a short delay, hide after a minimum time.
   useEffect(() => {
     if (active && !shown) {
-      const t = setTimeout(() => { since.current = Date.now(); setShown(true); }, offline ? 0 : SHOW_AFTER);
+      const t = setTimeout(() => { since.current = Date.now(); setShown(true); }, offline || moving ? 0 : SHOW_AFTER);
       return () => clearTimeout(t);
     }
     if (!active && shown) {
       const t = setTimeout(() => setShown(false), Math.max(0, MIN_VISIBLE - (Date.now() - since.current)));
       return () => clearTimeout(t);
     }
-  }, [active, shown, offline]);
+  }, [active, shown, offline, moving]);
 
   // No internet for a while (or the server cannot be reached): switch to the "Oops" message.
   useEffect(() => {

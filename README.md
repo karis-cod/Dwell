@@ -13,16 +13,18 @@ In a survey of 80 OAU students, about 60% said they paid exorbitant agent fees a
 ## How it works
 
 1. A lister uploads ID and an owner letter, and the Dwell team reviews them.
-2. A renter browses approved places (list or map), chats and requests a room.
+2. A renter browses approved places (list or map), chats with the lister (text, files, voice notes) and requests a room. The lister can send a price offer; the renter accepts it and books at that price.
 3. The lister accepts, and the renter pays. The money is marked as held.
 4. The renter inspects, gets the key and releases the money, or reports a problem.
 5. The lister accepts it. Admins settle disputes.
+
+Chats are kept on Dwell: contact details, off-platform payment and meeting talk before payment are blocked and logged, and admins can review chats, including voice notes and files.
 
 ## Status: hackathon prototype
 
 Payments use Novac in test/sandbox mode. Payouts and refunds are only recorded, never sent to a bank.
 
-Coming next: live video tours, roommate finder, reviews, editing listings, and applying agreed chat prices to bookings.
+Coming next: live video tours, roommate finder, reviews, premium listings and editing listings.
 
 ## Run it
 

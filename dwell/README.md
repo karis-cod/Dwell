@@ -1,7 +1,8 @@
-# Dwell
+# Dwell website
 
     npm install
     npm run dev
-    npm run build   # must pass before every push
+    npm run build
 
-Data is fake (src/lib/api.ts) and resets on refresh. Each teammate edits only their own file in src/pages. Only Blessed changes the database.
+Needs `.env` (see `.env.example`). All data access goes through `src/lib/api.ts`.
+Deployed by Netlify using `../netlify.toml`.

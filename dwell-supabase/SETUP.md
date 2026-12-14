@@ -18,3 +18,9 @@
 The site URL `https://dwelll.netlify.app` is also listed inside `novac-initiate` and `novac-verify`. Change it there if the site moves.
 
 Admin is set by hand: `update profiles set role='admin', verification='verified' where id='USER-ID';`
+
+## Chat (migration 0009)
+Run `0009_chat_v2.sql` before the new site goes live, otherwise Messages shows a "needs a database update" notice. It adds file and voice-note messages, lister-only offers, the private `chat-files` bucket and the chat rules (no contact details, no off-platform payment, no meeting talk until the renter has paid). Blocked attempts are logged and shown to admins under Admin > Chat monitor. Voice notes and images are stored privately and reviewed by admins; they are not auto-screened.
+
+## First Novac test
+Pay a small amount (for example ₦100) with the test card. If the booking amount looks 100x off, set `NOVAC_AMOUNT_SCALE=100` and redeploy `novac-verify`.

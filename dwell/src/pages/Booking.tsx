@@ -88,6 +88,18 @@ export default function Booking() {
     verifyPayment(reference).then(() => { setNote('Payment confirmed. Your money is held by Dwell.'); nav(`/booking/${id}`, {replace: true}); reload(); }).catch(e => setErr((e as Error).message));
   }, [reference, returnStatus, id, nav, reload]);
 
+  // Novac may not add ?reference= when it sends the renter back. If a payment was started, ask the server to check it anyway
+  // (the webhook usually gets there first, then this page updates by itself).
+  const pendingRef = b?.status === 'accepted' ? b.transactions.find(t => t.status === 'initiated')?.reference : undefined;
+  useEffect(() => {
+    if (!pendingRef || reference) return;
+    let tries = 0;
+    const check = () => verifyPayment(pendingRef, true).then((r: {status: string}) => { if (r.status !== 'accepted') { setNote('Payment confirmed. Your money is held by Dwell.'); reload(); } }).catch(() => {});
+    check();
+    const t = setInterval(() => { if (++tries > 20) clearInterval(t); else check(); }, 6000);
+    return () => clearInterval(t);
+  }, [pendingRef, reference, reload]);
+
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setBusy(true); setErr(''); setNote('');
     try { await fn(); if (done) setNote(done); setMode(''); reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }

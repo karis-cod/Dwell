@@ -23,6 +23,13 @@ export function pulse(ms = 800) {
   set({pulse: true});
   pulseTimer = setTimeout(() => set({pulse: false}), ms);
 }
+// Background refreshes (new chat messages, payment checks) should not blur the whole page.
+let quiet = 0;
+export const isQuiet = () => quiet > 0;
+export async function silently<T>(fn: () => Promise<T>): Promise<T> {
+  quiet++;
+  try { return await fn(); } finally { quiet--; }
+}
 export const markFailed = () => set({failed: true});
 export const clearFailed = () => set({failed: false});
 

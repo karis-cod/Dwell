@@ -1,6 +1,7 @@
 // Real data from Supabase. Pages only ever call these functions, never Supabase directly.
 // A "Property" here is one bookable room together with its building, so the screens stay simple.
 import {explain, fnError, supabase} from './supabase';
+import {silently} from './busy';
 import {getUser} from '../components/session';
 
 export type ListingStatus = 'pending' | 'approved' | 'rejected' | 'archived';
@@ -143,7 +144,8 @@ export async function startPayment(bookingId: string) {
   if (!data?.checkout_url) throw new Error('Could not start the payment.');
   return data.checkout_url as string; // Novac's checkout page, or our sandbox page in test mode
 }
-export async function verifyPayment(reference: string) {
+export async function verifyPayment(reference: string, quiet = false): Promise<{status: string; paid?: boolean}> {
+  if (quiet) return silently(() => verifyPayment(reference));
   const {data, error} = await supabase.functions.invoke('novac-verify', {body: {reference}});
   if (error) throw await fnError(error);
   return data as {status: string; paid?: boolean};
@@ -153,10 +155,13 @@ export function subscribeToBooking(id: string, cb: () => void) {
   return () => { supabase.removeChannel(ch); };
 }
 
-// ---------- messages and price offers ----------
-export type Message = {id: string; sender_id: string; text: string; at: number; offer?: {id: string; amount: number; status: 'pending' | 'accepted' | 'declined'; proposer_id: string}};
-export type Thread = {id: string; room_id: string; title: string; renter_id: string; lister_id: string; renter_name: string; lister_name: string; messages: Message[]};
-const THREAD = 'id, room_id, renter_id, lister_id, created_at, rooms(type, properties(title)), messages!messages_conversation_id_fkey(id, sender_id, body, offer_id, created_at), offers!offers_conversation_id_fkey(id, proposer_id, amount, status)';
+// ---------- messages, offers, files and voice notes ----------
+// Every chat is monitored. Messages go through the database function send_message, which refuses contact details,
+// payment outside Dwell, and arranging to meet before the money is paid into Dwell. Blocked tries are kept for the Dwell team.
+export type Attachment = {kind: 'image' | 'file' | 'audio'; name: string; path: string; secs: number | null};
+export type Message = {id: string; sender_id: string; text: string; at: number; attachment?: Attachment; offer?: {id: string; amount: number; status: 'pending' | 'accepted' | 'declined'; proposer_id: string}};
+export type Thread = {id: string; room_id: string; title: string; total: number; renter_id: string; lister_id: string; renter_name: string; lister_name: string; messages: Message[]};
+const THREAD = 'id, room_id, renter_id, lister_id, created_at, rooms(type, total, properties(title)), messages!messages_conversation_id_fkey(id, sender_id, body, offer_id, created_at, attachment_path, attachment_kind, attachment_name, attachment_secs), offers!offers_conversation_id_fkey(id, proposer_id, amount, status)';
 export async function getThreads(): Promise<Thread[]> {
   const list = rows(await supabase.from('conversations').select(THREAD)) as any[];
   const n = await names(list.flatMap(r => [r.renter_id, r.lister_id]));
@@ -164,9 +169,13 @@ export async function getThreads(): Promise<Thread[]> {
     const offers = new Map<string, any>((r.offers ?? []).map((o: any) => [o.id, o]));
     const messages: Message[] = [...(r.messages ?? [])].sort((a: any, b: any) => a.created_at.localeCompare(b.created_at)).map((m: any) => {
       const o = m.offer_id ? offers.get(m.offer_id) : undefined;
-      return {id: m.id, sender_id: m.sender_id, text: m.body ?? '', at: new Date(m.created_at).getTime(), offer: o ? {id: o.id, amount: o.amount, status: o.status, proposer_id: o.proposer_id} : undefined};
+      return {
+        id: m.id, sender_id: m.sender_id, text: m.body ?? '', at: new Date(m.created_at).getTime(),
+        attachment: m.attachment_path ? {kind: m.attachment_kind, name: m.attachment_name ?? 'File', path: m.attachment_path, secs: m.attachment_secs} : undefined,
+        offer: o ? {id: o.id, amount: o.amount, status: o.status, proposer_id: o.proposer_id} : undefined,
+      };
     });
-    return {id: r.id, room_id: r.room_id, title: r.rooms?.properties?.title ?? 'Place', renter_id: r.renter_id, lister_id: r.lister_id, renter_name: n.get(r.renter_id) ?? 'Renter', lister_name: n.get(r.lister_id) ?? 'Lister', messages};
+    return {id: r.id, room_id: r.room_id, title: r.rooms?.properties?.title ?? 'Place', total: r.rooms?.total ?? 0, renter_id: r.renter_id, lister_id: r.lister_id, renter_name: n.get(r.renter_id) ?? 'Renter', lister_name: n.get(r.lister_id) ?? 'Lister', messages};
   }).sort((a, b) => (b.messages[b.messages.length - 1]?.at ?? 0) - (a.messages[a.messages.length - 1]?.at ?? 0));
 }
 // Opens (or creates) the chat between the signed-in renter and the lister of a room.
@@ -178,16 +187,57 @@ export async function startChat(roomId: string) {
   const row = one(await supabase.from('conversations').insert({room_id: roomId, renter_id: u.id, lister_id: room.properties.lister_id}).select('id').single());
   return row.id as string;
 }
-export async function sendMessage(conversationId: string, text: string) {
-  const body = text.trim(); if (!body) return;
-  need(await supabase.from('messages').insert({conversation_id: conversationId, sender_id: me().id, body}));
+
+export type SendResult = {sent: true} | {sent: false; reason: string};
+export const BLOCK_TEXT: Record<string, string> = {
+  contact: 'Phone numbers, emails, links and social accounts cannot be shared here. Keep the conversation on Dwell.',
+  payment: 'Do not arrange payment outside Dwell. Pay on Dwell and your money is held until you get the key.',
+  meet_first: 'Pay on Dwell first. Once your payment is held, you can arrange to see the place.',
+  too_many: 'Too many blocked messages. You can message again in an hour.',
+};
+async function send(conversationId: string, args: {p_body?: string | null; p_path?: string; p_kind?: string; p_name?: string; p_secs?: number}): Promise<SendResult> {
+  me();
+  const {data, error} = await supabase.rpc('send_message', {p_conversation: conversationId, ...args});
+  if (error) throw explain(error);
+  return data?.sent ? {sent: true} : {sent: false, reason: BLOCK_TEXT[data?.reason as string] ?? 'That message was not sent.'};
 }
-export async function sendOffer(conversationId: string, amount: number) {
-  if (!(amount > 0)) throw new Error('Enter an amount.');
-  const u = me();
-  const o = one(await supabase.from('offers').insert({conversation_id: conversationId, proposer_id: u.id, amount: Math.round(amount)}).select('id').single());
-  need(await supabase.from('messages').insert({conversation_id: conversationId, sender_id: u.id, offer_id: o.id}));
+export const sendMessage = (conversationId: string, text: string) => send(conversationId, {p_body: text});
+
+export const MAX_FILE = 10 * 1024 * 1024;
+const FILE_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|audio\/.+)$/;
+async function upload(conversationId: string, blob: Blob, ext: string, name: string) {
+  const path = `${conversationId}/${me().id}-${Date.now()}.${ext.replace(/[^a-z0-9]/gi, '') || 'bin'}`;
+  const up = await supabase.storage.from('chat-files').upload(path, blob, {contentType: blob.type || 'application/octet-stream'});
+  if (up.error) throw explain(up.error);
+  return path;
 }
+// Photos, PDFs and Word files, up to 10 MB.
+export async function sendFile(conversationId: string, file: File): Promise<SendResult> {
+  if (file.size > MAX_FILE) throw new Error('That file is bigger than 10 MB.');
+  if (!FILE_TYPES.test(file.type)) throw new Error('Send a photo, a PDF or a Word file.');
+  const path = await upload(conversationId, file, file.name.split('.').pop() ?? 'bin', file.name);
+  const res = await send(conversationId, {p_path: path, p_kind: file.type.startsWith('image/') ? 'image' : 'file', p_name: file.name.slice(0, 120)});
+  if (!res.sent) await supabase.storage.from('chat-files').remove([path]);
+  return res;
+}
+export async function sendVoice(conversationId: string, blob: Blob, secs: number): Promise<SendResult> {
+  if (blob.size > 5 * 1024 * 1024) throw new Error('That voice note is too long.');
+  const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+  const path = await upload(conversationId, blob, ext, 'Voice note');
+  return send(conversationId, {p_path: path, p_kind: 'audio', p_name: 'Voice note', p_secs: Math.max(1, Math.min(300, Math.round(secs)))});
+}
+const urls = new Map<string, {url: string; until: number}>();
+export async function fileUrl(path: string) {
+  const hit = urls.get(path);
+  if (hit && hit.until > Date.now()) return hit.url;
+  const {data} = await supabase.storage.from('chat-files').createSignedUrl(path, 3600);
+  if (!data) throw new Error('Could not open the file.');
+  urls.set(path, {url: data.signedUrl, until: Date.now() + 50 * 60 * 1000});
+  return data.signedUrl;
+}
+
+// Offers: only the lister sends them, never above the listed price. The renter accepts or declines.
+export const createOffer = (conversationId: string, amount: number) => rpc('create_offer', {p_conversation: conversationId, p_amount: Math.round(amount)}).then(() => undefined);
 export const answerOffer = (offerId: string, accept: boolean) => rpc('respond_offer', {p_offer: offerId, p_accept: accept}).then(() => undefined);
 export function subscribeToMessages(cb: () => void) {
   const ch = supabase.channel(`chat-${Math.random().toString(36).slice(2)}`)
@@ -195,6 +245,15 @@ export function subscribeToMessages(cb: () => void) {
     .on('postgres_changes', {event: '*', schema: 'public', table: 'offers'}, cb).subscribe();
   return () => { supabase.removeChannel(ch); };
 }
+
+// ---------- monitoring (admin) ----------
+export type Flag = {id: string; conversation_id: string; user_name: string; body: string; reason: string; reviewed: boolean; created_at: string};
+export async function getFlags(): Promise<Flag[]> {
+  const list = rows(await supabase.from('moderation_flags').select('id, conversation_id, user_id, body, reason, reviewed, created_at').order('created_at', {ascending: false}).limit(200)) as any[];
+  const n = await names(list.map(f => f.user_id));
+  return list.map(f => ({id: f.id, conversation_id: f.conversation_id, user_name: n.get(f.user_id) ?? 'User', body: f.body ?? '', reason: f.reason, reviewed: f.reviewed, created_at: f.created_at}));
+}
+export async function markFlagReviewed(id: string) { need(await supabase.from('moderation_flags').update({reviewed: true}).eq('id', id).select('id')); }
 
 // ---------- verification ----------
 export type Verification = {id: string; user_id: string; name: string; phone: string; status: 'unverified' | 'pending' | 'verified' | 'rejected'; created_at: string; id_doc_path: string; authority_doc_path: string | null};

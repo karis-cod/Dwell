@@ -38,3 +38,18 @@ export const IconVideo = ({className}: P) => (
 export const IconUsers = ({className}: P) => (
   <Svg className={className}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6" /></Svg>
 );
+export const IconClip = ({className}: P) => (
+  <Svg className={className}><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L15 7" /></Svg>
+);
+export const IconMic = ({className}: P) => (
+  <Svg className={className}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></Svg>
+);
+export const IconSend = ({className}: P) => (
+  <Svg className={className}><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></Svg>
+);
+export const IconLock = ({className}: P) => (
+  <Svg className={className}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Svg>
+);
+export const IconFile = ({className}: P) => (
+  <Svg className={className}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></Svg>
+);

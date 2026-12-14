@@ -10,13 +10,14 @@ async function getUser(req: Request) {
   const { data } = await serviceClient().auth.getUser(token);
   return data.user ?? null;
 }
-async function verifyWithNovac(reference: string): Promise<{ paid: boolean; amount: number | null }> {
-  const res = await fetch(`${NOVAC_BASE}/checkout/transaction/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${Deno.env.get("NOVAC_SECRET_KEY")}` } });
-  const raw = await res.json().catch(() => ({}));
-  console.log("novac verify", res.status, JSON.stringify(raw));
-  const word = String(raw?.data?.statusMessage ?? raw?.data?.status ?? raw?.data?.transactionStatus ?? "").toLowerCase();
-  const amt = Number(raw?.data?.amount);
-  return { paid: res.ok && ["success", "successful", "paid", "completed"].includes(word), amount: Number.isFinite(amt) ? amt / AMOUNT_SCALE : null };
+// Documented by Novac: GET /checkout/{transactionRef}/verify -> { status: true, data: { status: "successful", transactionReference, amount, currency, ... } }
+async function verifyWithNovac(reference: string, expectedCurrency: string): Promise<{ paid: boolean; amount: number | null }> {
+  const res = await fetch(`${NOVAC_BASE}/checkout/${encodeURIComponent(reference)}/verify`, { headers: { Authorization: `Bearer ${Deno.env.get("NOVAC_SECRET_KEY")}` } });
+  const raw = await res.json().catch(() => null);
+  if (!res.ok || !raw?.data) { console.error("Novac verify failed", res.status, JSON.stringify(raw)); return { paid: false, amount: null }; }
+  const v = raw.data;
+  const paid = String(v.status).toLowerCase() === "successful" && v.transactionReference === reference && v.currency === expectedCurrency;
+  return { paid, amount: Number.isFinite(Number(v.amount)) ? Number(v.amount) / AMOUNT_SCALE : null };
 }
 async function confirmPayment(reference: string) {
   const db = serviceClient();
@@ -24,9 +25,9 @@ async function confirmPayment(reference: string) {
   if (!pay) return { ok: false, error: "Unknown payment reference." };
   if (pay.status === "successful") return { ok: true };
   if (!SIMULATE) {
-    const v = await verifyWithNovac(reference);
+    const v = await verifyWithNovac(reference, pay.currency);
     if (!v.paid) return { ok: false, paid: false };
-    if (v.amount !== null && v.amount !== Number(pay.amount)) return { ok: false, error: "Amount does not match." };
+    if (v.amount !== Number(pay.amount)) return { ok: false, error: "Amount does not match." };
   }
   const { error } = await db.rpc("confirm_payment", { p_reference: reference, p_amount: pay.amount, p_currency: pay.currency });
   if (error) return { ok: false, error: error.message };

@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {markFailed, track} from './busy';
+import {isQuiet, markFailed, track} from './busy';
 
 // Only the project URL and the publishable (anon) key belong in the browser. Never put a secret key here.
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -7,7 +7,7 @@ const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VI
 
 // Every request to Supabase goes through here, so the loading overlay knows when the app is waiting.
 const trackedFetch: typeof fetch = async (input, init) => {
-  const done = track();
+  const done = isQuiet() ? () => {} : track();
   try {
     const res = await fetch(input, init);
     done(true);
@@ -36,6 +36,7 @@ export function explain(e: unknown): Error {
     [/duplicate key.*one_live_booking/i, 'Someone else already has a live booking on this room.'],
     [/wrong booking status/i, 'This booking has already moved on. Refresh the page.'],
     [/not allowed/i, 'You cannot do that on this booking.'],
+    [/send_message|create_offer|attachment_|moderation_flags|chat-files/i, 'Chat needs a database update (migration 0009). Ask the team to run it in Supabase.'],
     [/Failed to fetch|NetworkError/i, 'Could not reach the server. Check your connection.'],
   ];
   return new Error(map.find(([r]) => r.test(m))?.[1] ?? m);

@@ -1,12 +1,68 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Link} from 'react-router-dom';
-import {decideListing, decideVerification, getAllListings, getDocUrl, getRequests, getVerifications, naira, resolveDispute, total} from '../lib/api';
+import {decideListing, decideVerification, fileUrl, getAllListings, getDocUrl, getFlags, getRequests, getThreads, getVerifications, markFlagReviewed, naira, resolveDispute, total, type Attachment, type Thread} from '../lib/api';
 import {useLoad} from '../lib/hooks';
 import PageBanner from '../components/PageBanner';
 import StatusBadge from '../components/StatusBadge';
 
-const tabs = ['Verify users', 'Listings', 'Disputes', 'Payments'] as const;
+const tabs = ['Verify users', 'Listings', 'Disputes', 'Payments', 'Chat monitor'] as const;
 type Tab = (typeof tabs)[number];
+
+function Media({a}: {a: Attachment}) {
+  const [u, setU] = useState('');
+  useEffect(() => { let on = true; fileUrl(a.path).then(x => on && setU(x ?? '')); return () => { on = false; }; }, [a.path]);
+  if (!u) return <span className="text-xs text-soft">Loading file…</span>;
+  if (a.kind === 'image') return <a href={u} target="_blank" rel="noopener noreferrer"><img src={u} alt={a.name} className="max-h-40 rounded-lg" /></a>;
+  if (a.kind === 'audio') return <audio controls src={u} className="h-10 max-w-full" />;
+  return <a href={u} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-navy underline underline-offset-4">{a.name}</a>;
+}
+
+function ChatMonitor({run}: {run: (fn: () => Promise<unknown>, r: () => void) => void}) {
+  const t = useLoad(getThreads), f = useLoad(getFlags);
+  const [open, setOpen] = useState<Thread | null>(null);
+  const reasons: Record<string, string> = {contact: 'Contact details', payment: 'Off-platform payment', meet_first: 'Meeting before paying', too_many: 'Repeated attempts'};
+  const threads = [...(t.data ?? [])].sort((a, b) => (b.messages[b.messages.length - 1]?.at ?? 0) - (a.messages[a.messages.length - 1]?.at ?? 0));
+  const who = (th: Thread, id: string) => (id === th.renter_id ? th.renter_name : th.lister_name);
+  if (t.loading || f.loading) return <div className="skeleton h-40" />;
+  const unseen = (f.data ?? []).filter(x => !x.reviewed);
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <section>
+        <h2 className="mb-3 font-head text-lg font-semibold text-primary">Blocked messages ({unseen.length} new)</h2>
+        {!f.data?.length ? <Empty text="Nobody has tried to break the chat rules." /> : (
+          <div className="grid gap-3">{f.data.map(x => (
+            <div key={x.id} className={`card grid gap-2 ${x.reviewed ? 'opacity-60' : ''}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-panel px-3 py-1 text-xs font-semibold text-primary">{reasons[x.reason] ?? x.reason}</span><span className="text-xs text-soft">{new Date(x.created_at).toLocaleString()}</span></div>
+              <p className="text-sm"><strong>{x.user_name}</strong>: “{x.body}”</p>
+              <div className="flex gap-2">
+                <button className="btn-line" onClick={() => { const th = threads.find(z => z.id === x.conversation_id); if (th) setOpen(th); }}>Open chat</button>
+                {!x.reviewed && <button className="btn-line" onClick={() => run(() => markFlagReviewed(x.id), f.reload)}>Mark reviewed</button>}
+              </div>
+            </div>))}</div>)}
+      </section>
+      <section>
+        <h2 className="mb-3 font-head text-lg font-semibold text-primary">All conversations ({threads.length})</h2>
+        {!threads.length ? <Empty text="No conversations yet." /> : (
+          <div className="grid gap-2">{threads.map(th => (
+            <button key={th.id} onClick={() => setOpen(th)} className={`card text-left ${open?.id === th.id ? 'ring-2 ring-accent' : ''}`}>
+              <p className="font-head font-semibold text-primary">{th.title}</p>
+              <p className="text-sm text-soft">{th.renter_name} and {th.lister_name} · {th.messages.length} messages</p>
+            </button>))}</div>)}
+        {open && (
+          <div className="card mt-4 grid max-h-[32rem] gap-3 overflow-y-auto">
+            <div className="flex items-center justify-between"><p className="font-head font-semibold text-primary">{open.title}</p><button className="text-sm text-soft underline" onClick={() => setOpen(null)}>Close</button></div>
+            {open.messages.map(m => (
+              <div key={m.id} className="rounded-xl bg-panel px-3 py-2 text-sm">
+                <p className="text-xs text-soft">{who(open, m.sender_id)} · {new Date(m.at).toLocaleString()}</p>
+                {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
+                {m.offer && <p className="font-semibold text-primary">Offer {naira(m.offer.amount)} ({m.offer.status})</p>}
+                {m.attachment && <Media a={m.attachment} />}
+              </div>))}
+          </div>)}
+      </section>
+    </div>
+  );
+}
 
 function Empty({text}: {text: string}) { return <div className="card py-10 text-center text-soft">{text}</div>; }
 
@@ -26,7 +82,7 @@ export default function Admin() {
 
   return (
     <>
-      <PageBanner eyebrow="Dwell team" title="Admin">Verify listers, approve listings, settle disputes and watch the money.</PageBanner>
+      <PageBanner eyebrow="Dwell team" title="Admin">Verify listers, approve listings, settle disputes, watch the money and review chats.</PageBanner>
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map(([label, n, t]) => (
           <button key={label} onClick={() => setTab(t)} className={`card text-left hover:-translate-y-1 hover:shadow-lg hover:shadow-purple/10 ${tab === t ? 'ring-2 ring-accent' : ''}`}>
@@ -72,6 +128,7 @@ export default function Admin() {
               <div className="flex items-center gap-3"><span className="font-head font-bold text-primary">{naira(x.amount)}</span><StatusBadge status={x.status} /></div>
             </Link>))}</div>
         </>))}
+      {tab === 'Chat monitor' && <ChatMonitor run={run} />}
     </>
   );
 }

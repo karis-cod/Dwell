@@ -144,7 +144,9 @@ export default function Booking() {
                   <button className="btn-accent" disabled={busy} onClick={() => run(async () => { const url = await startPayment(b.id); if (url.startsWith('/')) nav(url); else window.location.assign(url); })}>Pay {naira(b.amount)} with Novac</button>
                   <button className="btn-line" disabled={busy} onClick={() => run(() => cancelBooking(b.id))}>Cancel booking</button></div>
                 {isSandbox && <p className="text-xs text-soft">Sandbox payment · settlement simulated</p>}</>)}
-            {b.status === 'accepted' && isLister && <p className="text-soft">Waiting for the renter to pay. Nothing is paid to you yet.</p>}
+            {b.status === 'accepted' && isLister && (
+              <><p className="text-soft">Waiting for the renter to pay. Nothing is paid to you yet.</p>
+                <button className="btn-line self-start" disabled={busy} onClick={() => run(() => cancelBooking(b.id), 'Booking cancelled.')}>Cancel booking</button></>)}
             {b.status === 'held' && isRenter && mode === '' && (
               <><p className="text-soft">Your money is held. Visit the place and collect the key before you release it.</p>
                 <div className="flex flex-wrap gap-3"><button className="btn" onClick={() => setMode('release')}>Release money</button>

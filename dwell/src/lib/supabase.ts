@@ -33,7 +33,7 @@ export function explain(e: unknown): Error {
   const map: [RegExp, string][] = [
     [/room not available/i, 'This room is no longer available.'],
     [/only renters can book/i, 'Only renter accounts can book a room.'],
-    [/duplicate key.*one_live_booking/i, 'Someone else already has a live booking on this room.'],
+    [/duplicate key.*one_live_booking/i, 'This room already has an accepted booking. Cancel that one first, or decline this request.'],
     [/wrong booking status/i, 'This booking has already moved on. Refresh the page.'],
     [/not allowed/i, 'You cannot do that on this booking.'],
     [/send_message|create_offer|attachment_|moderation_flags|chat-files/i, 'Chat needs a database update (migration 0009). Ask the team to run it in Supabase.'],
